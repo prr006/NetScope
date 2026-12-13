@@ -21,6 +21,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
@@ -40,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WebSocketSecurityIntegrationTest {
  @LocalServerPort int port;
  @Autowired ObjectMapper mapper;
+ @Autowired CorsConfigurationSource corsSource;
  private CookieManager cookies;
  private HttpClient authenticated;
  private String csrfToken;
@@ -67,7 +71,8 @@ class WebSocketSecurityIntegrationTest {
  @AfterEach void cleanup() throws Exception {if(stomp!=null)stomp.stop();if(targetId!=null&&authenticated!=null)send("DELETE","/api/targets/"+targetId,null);if(probe!=null)probe.close();if(probeWorker!=null)probeWorker.join(1000);}
 
  @Test void crossOriginBrowserFlowAllowsCsrfPreflightAndPersistsSession() throws Exception {
-  String origin="http://localhost:5173";CookieManager browserCookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);HttpClient browser=HttpClient.newBuilder().cookieHandler(browserCookies).build();
+  String origin="http://localhost:5173";MockHttpServletRequest corsRequest=new MockHttpServletRequest("OPTIONS","/api/auth/login");corsRequest.addHeader("Origin",origin);corsRequest.addHeader("Access-Control-Request-Method","POST");CorsConfiguration corsConfig=corsSource.getCorsConfiguration(corsRequest);assertNotNull(corsConfig,"no API CORS configuration matched /api/auth/login");assertTrue(corsConfig.getAllowedOrigins().contains(origin),"allowed origins="+corsConfig.getAllowedOrigins());assertTrue(corsConfig.getAllowedMethods().contains("POST"),"allowed methods="+corsConfig.getAllowedMethods());
+  CookieManager browserCookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);HttpClient browser=HttpClient.newBuilder().cookieHandler(browserCookies).build();
   HttpResponse<String> csrf=browser.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).header("Origin",origin).GET().build(),HttpResponse.BodyHandlers.ofString());assertEquals(200,csrf.statusCode());
   Map<?,?> body=mapper.readValue(csrf.body(),Map.class);String token=(String)body.get("token");String header=(String)body.get("headerName");
   HttpClient corsClient=HttpClient.newHttpClient();HttpResponse<String> preflight=null;
