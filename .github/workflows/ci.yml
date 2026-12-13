@@ -37,7 +37,17 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
       - name: Verify backend
-        run: mvn -B -f backend/pom.xml clean verify
+        shell: bash
+        run: |
+          set +e
+          mvn -B -f backend/pom.xml clean verify > "$RUNNER_TEMP/backend-verify.log" 2>&1
+          result=$?
+          cat "$RUNNER_TEMP/backend-verify.log"
+          if [ "$result" -ne 0 ]; then
+            details=$(tail -c 2500 "$RUNNER_TEMP/backend-verify.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error title=Backend Maven verification details::$details"
+          fi
+          exit "$result"
   frontend:
     name: Frontend · Node 22
     runs-on: ubuntu-latest
