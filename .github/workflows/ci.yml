@@ -36,6 +36,23 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Configure disposable integration administrator
+        shell: bash
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "NETSCOPE_TEST_ADMIN_USERNAME=netscope-ci-admin" >> "$GITHUB_ENV"
+          echo "NETSCOPE_TEST_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "NETSCOPE_ADMIN_USERNAME=netscope-ci-admin" >> "$GITHUB_ENV"
+          echo "NETSCOPE_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Install frontend for proxy smoke test
+        run: npm ci
+        working-directory: frontend
       - name: Verify backend
         shell: bash
         run: |
@@ -48,6 +65,20 @@ jobs:
             echo "::error title=Backend Maven verification details::$details"
           fi
           exit "$result"
+      - name: Verify browser-style auth against backend and Vite proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar backend/target/netscope-1.0.0.jar > "$RUNNER_TEMP/netscope-backend.log" 2>&1 &
+          backend_pid=$!
+          npm --prefix frontend run dev -- --host 0.0.0.0 --port 5173 > "$RUNNER_TEMP/netscope-vite.log" 2>&1 &
+          vite_pid=$!
+          cleanup() {
+            kill "$vite_pid" "$backend_pid" 2>/dev/null || true
+            wait "$vite_pid" "$backend_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          node frontend/scripts/auth-smoke.mjs
   frontend:
     name: Frontend · Node 22
     runs-on: ubuntu-latest
