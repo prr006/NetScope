@@ -117,7 +117,7 @@ Open `http://localhost:3000`. Compose runs PostgreSQL, waits for its health chec
 | `NETSCOPE_ADMIN_USERNAME` | empty | Required with the password on the first start of a clean database |
 | `NETSCOPE_ADMIN_PASSWORD` | empty | First-run administrator password; minimum 16 characters; hashed with BCrypt and not reset on later starts |
 | `NETSCOPE_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS; only false for local HTTP development |
-| `NETSCOPE_ALLOWED_ORIGINS` | Explicit local origins | Comma-separated exact HTTP(S) origins allowed to open `/ws`; no wildcard accepted |
+| `NETSCOPE_ALLOWED_ORIGINS` | Explicit local origins | Comma-separated exact HTTP(S) origins allowed for credentialed API CORS and `/ws`; no wildcard accepted |
 | `SERVER_PORT` | `8080` | Spring server port |
 | `WEB_BIND` | `127.0.0.1` | Host interface to publish the SPA on; keep loopback unless a trusted TLS/auth proxy fronts it |
 | `WEB_PORT` | `3000` | Host port for Nginx |
@@ -172,7 +172,7 @@ Connect with an authenticated session and the CSRF token in the STOMP `CONNECT` 
 - `/topic/status` — a target transitioned status (`targetId`, `previousStatus`, `status`, `at`).
 - `/topic/incidents` — an incident was created or resolved (`type`, `incident`).
 
-The frontend reconnects automatically and invalidates REST queries after receiving an event or reconnecting, so missed events do not replace the authoritative REST state. `NETSCOPE_ALLOWED_ORIGINS` is a comma-separated exact origin allowlist; the default contains only local Vite/Compose origins. Wildcards are rejected at startup. Production deployments must configure their explicit HTTPS origin(s). Spring Security requires a valid authenticated session and CSRF token on STOMP CONNECT, authorizes subscriptions to the four monitoring topics, and denies all other client messages.
+The frontend reconnects automatically and invalidates REST queries after receiving an event or reconnecting, so missed events do not replace the authoritative REST state. `NETSCOPE_ALLOWED_ORIGINS` is a comma-separated exact origin allowlist shared by credentialed API CORS and WebSocket handshakes; the default contains only local Vite/Compose origins. Wildcards are rejected at startup. Production deployments must configure their explicit HTTPS origin(s). Cross-origin browser API clients must use credentialed requests; the normal Vite and production reverse-proxy paths remain same-origin. Spring Security requires a valid authenticated session and CSRF token on STOMP CONNECT, authorizes subscriptions to the four monitoring topics, and denies all other client messages.
 
 ## Data model
 

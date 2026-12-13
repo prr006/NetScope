@@ -9,6 +9,6 @@ public final class PostgresTestSupport {
   registry.add("netscope.auth.bootstrap.username",()->ADMIN_USERNAME);
   registry.add("netscope.auth.bootstrap.password",()->ADMIN_PASSWORD);
   registry.add("netscope.security.allow-private-addresses",()->true);
-  registry.add("netscope.websocket.allowed-origins",()->"http://localhost");
+  registry.add("netscope.websocket.allowed-origins",()->"http://localhost,http://localhost:5173");
  }
 }
