@@ -1,0 +1,9 @@
+export type TargetStatus='UP'|'DOWN'|'UNKNOWN';
+export type TargetType='HTTP'|'TCP';
+export interface Target {id:string;name:string;type:TargetType;url:string|null;hostname:string|null;port:number|null;httpMethod:string;expectedStatusMin:number;expectedStatusMax:number;connectionTimeoutMs:number;requestTimeoutMs:number;intervalSeconds:number;enabled:boolean;currentStatus:TargetStatus;lastCheckedAt:string|null;lastResponseMs:number|null;createdAt:string;updatedAt:string}
+export interface Result {id:string;targetId:string;status:TargetStatus;responseTimeMs:number;httpStatus:number|null;errorMessage:string|null;checkedAt:string}
+export interface Incident {id:string;targetId:string;targetName:string;status:'ACTIVE'|'RESOLVED';failureReason:string;startedAt:string;resolvedAt:string|null;durationSeconds:number}
+export interface Page<T>{content:T[];totalElements:number;totalPages:number;number:number;size:number}
+export interface TargetInput {name:string;type:TargetType;url?:string;hostname?:string;port?:number;httpMethod?:string;expectedStatusMin?:number;expectedStatusMax?:number;connectionTimeoutMs:number;requestTimeoutMs:number;intervalSeconds:number;enabled:boolean}
+export async function api<T>(path:string,init?:RequestInit):Promise<T>{const response=await fetch(path,{...init,headers:{'Content-Type':'application/json',...init?.headers}});if(!response.ok){let message=`Request failed (${response.status})`;try{const body=await response.json();message=Array.isArray(body.message)?body.message.join(', '):body.message||body.error||message}catch{}throw new Error(message)}if(response.status===204)return undefined as T;return response.json() as Promise<T>}
+export const queryString=(params:Record<string,string|number|undefined>)=>{const q=new URLSearchParams();Object.entries(params).forEach(([k,v])=>{if(v!==undefined&&v!=='')q.set(k,String(v))});return q.toString()};

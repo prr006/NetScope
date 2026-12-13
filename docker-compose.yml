@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: netscope
+      POSTGRES_USER: netscope
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netscope -d netscope"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/netscope
+      DATABASE_USER: netscope
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+      SERVER_PORT: 8080
+      NETSCOPE_ALLOW_PRIVATE: ${NETSCOPE_ALLOW_PRIVATE:-false}
+      MONITOR_MAX_CONCURRENCY: ${MONITOR_MAX_CONCURRENCY:-12}
+      MONITOR_SCHEDULER_DELAY_MS: ${MONITOR_SCHEDULER_DELAY_MS:-5000}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8080"
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  postgres_data:
