@@ -44,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WebSocketSecurityIntegrationTest {
  @LocalServerPort int port;
  @Autowired ObjectMapper mapper;
- @Autowired @Qualifier("apiCorsConfigurationSource") CorsConfigurationSource corsSource;
+ @Autowired @Qualifier("corsConfigurationSource") CorsConfigurationSource corsSource;
  private CookieManager cookies;
  private HttpClient authenticated;
  private String csrfToken;
