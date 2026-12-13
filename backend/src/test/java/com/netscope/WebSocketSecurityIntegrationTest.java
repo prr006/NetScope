@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -43,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WebSocketSecurityIntegrationTest {
  @LocalServerPort int port;
  @Autowired ObjectMapper mapper;
- @Autowired CorsConfigurationSource corsSource;
+ @Autowired @Qualifier("apiCorsConfigurationSource") CorsConfigurationSource corsSource;
  private CookieManager cookies;
  private HttpClient authenticated;
  private String csrfToken;
