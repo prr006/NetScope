@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -69,8 +70,14 @@ class WebSocketSecurityIntegrationTest {
   String origin="http://localhost:5173";CookieManager browserCookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);HttpClient browser=HttpClient.newBuilder().cookieHandler(browserCookies).build();
   HttpResponse<String> csrf=browser.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).header("Origin",origin).GET().build(),HttpResponse.BodyHandlers.ofString());assertEquals(200,csrf.statusCode());
   Map<?,?> body=mapper.readValue(csrf.body(),Map.class);String token=(String)body.get("token");String header=(String)body.get("headerName");
-  HttpResponse<String> preflight=HttpClient.newHttpClient().send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Origin",origin).header("Access-Control-Request-Method","POST").header("Access-Control-Request-Headers","content-type,"+header.toLowerCase()).method("OPTIONS",HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString());
-  assertEquals(200,preflight.statusCode(),"CORS preflight denied: body="+preflight.body()+" headers="+preflight.headers().map());assertEquals(origin,preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null));assertEquals("true",preflight.headers().firstValue("Access-Control-Allow-Credentials").orElse(null));
+  HttpClient corsClient=HttpClient.newHttpClient();HttpResponse<String> preflight=null;
+  for(String requestedHeaders:List.of("","content-type","x-xsrf-token","content-type,"+header.toLowerCase())){
+   HttpRequest.Builder options=HttpRequest.newBuilder(uri("/api/auth/login")).header("Origin",origin).header("Access-Control-Request-Method","POST");
+   if(!requestedHeaders.isEmpty())options.header("Access-Control-Request-Headers",requestedHeaders);
+   preflight=corsClient.send(options.method("OPTIONS",HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString());
+   assertEquals(200,preflight.statusCode(),"CORS preflight denied for headers='"+requestedHeaders+"': body="+preflight.body()+" responseHeaders="+preflight.headers().map());
+  }
+  assertEquals(origin,preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null));assertEquals("true",preflight.headers().firstValue("Access-Control-Allow-Credentials").orElse(null));
   String payload=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password",PostgresTestSupport.ADMIN_PASSWORD));
   HttpResponse<String> login=browser.send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Origin",origin).header("Content-Type","application/json").header(header,token).POST(HttpRequest.BodyPublishers.ofString(payload)).build(),HttpResponse.BodyHandlers.ofString());
   assertEquals(200,login.statusCode(),login.body());assertTrue(browserCookies.getCookieStore().getCookies().stream().anyMatch(cookie->"JSESSIONID".equals(cookie.getName())));
