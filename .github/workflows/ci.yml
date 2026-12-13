@@ -10,7 +10,7 @@ jobs:
     name: Backend · Java 21
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: jdbc:postgresql://localhost:5432/netscope
+      DATABASE_URL: jdbc:postgresql://localhost:5432/netscope_test
       DATABASE_USER: netscope
       DATABASE_PASSWORD: ci-only-database-password
       NETSCOPE_POSTGRES_TESTS: 'true'
@@ -18,13 +18,13 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: netscope
+          POSTGRES_DB: netscope_test
           POSTGRES_USER: netscope
           POSTGRES_PASSWORD: ci-only-database-password
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U netscope -d netscope"
+          --health-cmd "pg_isready -U netscope -d netscope_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
