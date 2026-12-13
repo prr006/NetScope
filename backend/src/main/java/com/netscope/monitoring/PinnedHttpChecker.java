@@ -23,8 +23,9 @@ public class PinnedHttpChecker {
    OutputStream out=socket.getOutputStream();out.write((method+" "+path+" HTTP/1.1\r\nHost: "+authority+"\r\nUser-Agent: NetScope-Monitor/1.0\r\nAccept: */*\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));out.flush();
    BufferedInputStream in=new BufferedInputStream(socket.getInputStream());String statusLine=line(in,8192);
    if(statusLine==null||!statusLine.matches("HTTP/1\\.[01] [1-5][0-9]{2}( .*)?"))throw new IOException("Invalid HTTP response");
-   int status=Integer.parseInt(statusLine.substring(9,12));int bytes=0;
-   for(int i=0;i<64;i++){String header=line(in,8192);if(header==null)throw new IOException("Incomplete HTTP headers");bytes+=header.length();if(bytes>32768)throw new IOException("HTTP headers too large");if(header.isEmpty())break;}
+   int status=Integer.parseInt(statusLine.substring(9,12));int bytes=0;boolean complete=false;
+   for(int i=0;i<64;i++){String header=line(in,8192);if(header==null)throw new IOException("Incomplete HTTP headers");bytes+=header.length();if(bytes>32768)throw new IOException("HTTP headers too large");if(header.isEmpty()){complete=true;break;}}
+   if(!complete)throw new IOException("HTTP response contains too many headers");
    return status;
   }catch(IOException ex){if(timedOut.get()){SocketTimeoutException timeout=new SocketTimeoutException("HTTP request timed out");timeout.initCause(ex);throw timeout;}throw ex;}
   finally{deadline.cancel(false);}

@@ -8,7 +8,7 @@ import java.util.*;
 public class TargetService {
  private final TargetRepository targets; private final NetworkSafety safety;
  public TargetService(TargetRepository targets,NetworkSafety safety){this.targets=targets;this.safety=safety;}
- public Page<TargetDto> list(String q,TargetType type,TargetStatus status,Pageable pageable){return targets.search(q==null||q.isBlank()?null:q.trim(),type,status,pageable).map(TargetDto::from);}
+ public Page<TargetDto> list(String q,TargetType type,TargetStatus status,Pageable pageable){return targets.search(q==null?"":q.trim(),type,status,pageable).map(TargetDto::from);}
  @Transactional(readOnly=true) public TargetDto get(UUID id){return TargetDto.from(require(id));}
  public TargetDto create(TargetRequest r){MonitoredTarget t=new MonitoredTarget();apply(t,r);return TargetDto.from(targets.save(t));}
  public TargetDto update(UUID id,TargetRequest r){MonitoredTarget t=require(id);apply(t,r);return TargetDto.from(t);}

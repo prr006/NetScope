@@ -2,7 +2,7 @@ package com.netscope.monitoring;
 
 import com.netscope.dto.ResultDto;import com.netscope.model.*;import com.netscope.service.*;
 import org.springframework.beans.factory.annotation.Value;import org.springframework.http.HttpStatus;import org.springframework.stereotype.Service;import org.springframework.web.server.ResponseStatusException;
-import java.net.*;import java.time.Instant;import java.util.*;import java.util.concurrent.Semaphore;
+import java.net.*;import java.time.Instant;import java.util.*;import java.util.concurrent.ConcurrentHashMap;import java.util.concurrent.Semaphore;
 
 @Service
 public class MonitorService {

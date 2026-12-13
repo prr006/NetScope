@@ -9,6 +9,25 @@ jobs:
   backend:
     name: Backend · Java 21
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: jdbc:postgresql://localhost:5432/netscope
+      DATABASE_USER: netscope
+      DATABASE_PASSWORD: ci-only-database-password
+      NETSCOPE_POSTGRES_TESTS: 'true'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: netscope
+          POSTGRES_USER: netscope
+          POSTGRES_PASSWORD: ci-only-database-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netscope -d netscope"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -44,7 +63,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate Compose configuration
-        run: cp .env.example .env && docker compose config --quiet
+        env:
+          DATABASE_PASSWORD: ci-config-only-db-password
+          NETSCOPE_ADMIN_USERNAME: ci-config-only-admin
+          NETSCOPE_ADMIN_PASSWORD: ci-config-only-bootstrap-password
+        run: docker compose config --quiet
       - name: Build backend image
         run: docker build -t netscope-backend:ci ./backend
       - name: Build frontend image
