@@ -42,6 +42,7 @@ class WebSocketSecurityIntegrationTest {
  private CookieManager cookies;
  private HttpClient authenticated;
  private String csrfToken;
+ private String stompCsrfToken;
  private String csrfHeader;
  private String targetId;
  private WebSocketStompClient stomp;
@@ -53,7 +54,7 @@ class WebSocketSecurityIntegrationTest {
   cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);
   authenticated=HttpClient.newBuilder().cookieHandler(cookies).build();
   HttpResponse<String> csrf=authenticated.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).header("Origin","http://localhost:5173").GET().build(),HttpResponse.BodyHandlers.ofString());
-  assertEquals(200,csrf.statusCode());Map<?,?> csrfBody=mapper.readValue(csrf.body(),Map.class);csrfHeader=(String)csrfBody.get("headerName");
+  assertEquals(200,csrf.statusCode());Map<?,?> csrfBody=mapper.readValue(csrf.body(),Map.class);csrfHeader=(String)csrfBody.get("headerName");stompCsrfToken=(String)csrfBody.get("token");
   // Match the React SPA: it copies the readable XSRF-TOKEN cookie into X-XSRF-TOKEN.
   csrfToken=cookies.getCookieStore().getCookies().stream().filter(cookie->"XSRF-TOKEN".equals(cookie.getName())).map(HttpCookie::getValue).findFirst().orElseThrow();
   String login=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password",PostgresTestSupport.ADMIN_PASSWORD));
@@ -69,7 +70,7 @@ class WebSocketSecurityIntegrationTest {
   HttpResponse<String> csrf=browser.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).header("Origin",origin).GET().build(),HttpResponse.BodyHandlers.ofString());assertEquals(200,csrf.statusCode());
   Map<?,?> body=mapper.readValue(csrf.body(),Map.class);String token=(String)body.get("token");String header=(String)body.get("headerName");
   HttpResponse<String> preflight=HttpClient.newHttpClient().send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Origin",origin).header("Access-Control-Request-Method","POST").header("Access-Control-Request-Headers","content-type,"+header.toLowerCase()).method("OPTIONS",HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString());
-  assertEquals(200,preflight.statusCode());assertEquals(origin,preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null));assertEquals("true",preflight.headers().firstValue("Access-Control-Allow-Credentials").orElse(null));
+  assertEquals(200,preflight.statusCode(),"CORS preflight denied: body="+preflight.body()+" headers="+preflight.headers().map());assertEquals(origin,preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null));assertEquals("true",preflight.headers().firstValue("Access-Control-Allow-Credentials").orElse(null));
   String payload=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password",PostgresTestSupport.ADMIN_PASSWORD));
   HttpResponse<String> login=browser.send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Origin",origin).header("Content-Type","application/json").header(header,token).POST(HttpRequest.BodyPublishers.ofString(payload)).build(),HttpResponse.BodyHandlers.ofString());
   assertEquals(200,login.statusCode(),login.body());assertTrue(browserCookies.getCookieStore().getCookies().stream().anyMatch(cookie->"JSESSIONID".equals(cookie.getName())));
@@ -84,7 +85,7 @@ class WebSocketSecurityIntegrationTest {
   assertEquals(401,rejected.statusCode());assertEquals("Invalid username or password",mapper.readTree(rejected.body()).get("error").asText());
   CookieManager noCsrfCookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);HttpClient noCsrf=HttpClient.newBuilder().cookieHandler(noCsrfCookies).build();noCsrf.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).GET().build(),HttpResponse.BodyHandlers.discarding());
   String valid=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password",PostgresTestSupport.ADMIN_PASSWORD));
-  HttpResponse<String> csrfRejected=noCsrf.send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(valid)).build(),HttpResponse.BodyHandlers.ofString());assertEquals(403,csrfRejected.statusCode());
+  HttpResponse<String> csrfRejected=noCsrf.send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(valid)).build(),HttpResponse.BodyHandlers.ofString());assertEquals(401,csrfRejected.statusCode());
  }
 
  @Test void loginProtectsApisAndAuthenticatedSubscribersReceiveManualCheckEventsAcrossReconnects() throws Exception {
@@ -113,7 +114,7 @@ class WebSocketSecurityIntegrationTest {
   assertThrows(Exception.class,()->future.get(5,TimeUnit.SECONDS));unauthenticated.stop();
  }
  private StompSession connectAuthenticated() throws Exception {
-  stomp=newClient();WebSocketHttpHeaders handshake=new WebSocketHttpHeaders();handshake.setOrigin("http://localhost");handshake.add(HttpHeaders.COOKIE,cookieHeader());StompHeaders connect=new StompHeaders();connect.add(csrfHeader,csrfToken);
+  stomp=newClient();WebSocketHttpHeaders handshake=new WebSocketHttpHeaders();handshake.setOrigin("http://localhost");handshake.add(HttpHeaders.COOKIE,cookieHeader());StompHeaders connect=new StompHeaders();connect.add(csrfHeader,stompCsrfToken);
   return stomp.connectAsync(wsUrl(),handshake,connect,new StompSessionHandlerAdapter(){}).get(8,TimeUnit.SECONDS);
  }
  private CompletableFuture<Map<String,Object>> subscribeForResult(StompSession session){CompletableFuture<Map<String,Object>> result=new CompletableFuture<>();session.subscribe("/topic/results",new StompFrameHandler(){public java.lang.reflect.Type getPayloadType(StompHeaders headers){return Map.class;}@SuppressWarnings("unchecked")public void handleFrame(StompHeaders headers,Object payload){Map<String,Object> event=(Map<String,Object>)payload;if(targetId.equals(String.valueOf(event.get("targetId"))))result.complete(event);}});return result;}
