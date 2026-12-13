@@ -53,12 +53,37 @@ class WebSocketSecurityIntegrationTest {
   cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);
   authenticated=HttpClient.newBuilder().cookieHandler(cookies).build();
   HttpResponse<String> csrf=authenticated.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).GET().build(),HttpResponse.BodyHandlers.ofString());
-  assertEquals(200,csrf.statusCode());Map<?,?> csrfBody=mapper.readValue(csrf.body(),Map.class);csrfToken=(String)csrfBody.get("token");csrfHeader=(String)csrfBody.get("headerName");
+  assertEquals(200,csrf.statusCode());Map<?,?> csrfBody=mapper.readValue(csrf.body(),Map.class);csrfHeader=(String)csrfBody.get("headerName");
+  // Match the React SPA: it copies the readable XSRF-TOKEN cookie into X-XSRF-TOKEN.
+  csrfToken=cookies.getCookieStore().getCookies().stream().filter(cookie->"XSRF-TOKEN".equals(cookie.getName())).map(HttpCookie::getValue).findFirst().orElseThrow();
   String login=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password",PostgresTestSupport.ADMIN_PASSWORD));
   HttpResponse<String> response=send("POST","/api/auth/login",login);
-  assertEquals(200,response.statusCode(),response.body());assertEquals(200,send("GET","/api/auth/me",null).statusCode());
+  assertEquals(200,response.statusCode(),response.body());
+  assertTrue(cookies.getCookieStore().getCookies().stream().anyMatch(cookie->"JSESSIONID".equals(cookie.getName())),"login must persist a session cookie");
+  HttpResponse<String> me=send("GET","/api/auth/me",null);assertEquals(200,me.statusCode());assertEquals(PostgresTestSupport.ADMIN_USERNAME,mapper.readTree(me.body()).get("username").asText());
  }
  @AfterEach void cleanup() throws Exception {if(stomp!=null)stomp.stop();if(targetId!=null&&authenticated!=null)send("DELETE","/api/targets/"+targetId,null);if(probe!=null)probe.close();if(probeWorker!=null)probeWorker.join(1000);}
+
+ @Test void maskedCsrfTokenFromEndpointAlsoAllowsBrowserStyleLogin() throws Exception {
+  CookieManager browserCookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);HttpClient browser=HttpClient.newBuilder().cookieHandler(browserCookies).build();
+  HttpResponse<String> csrf=browser.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).GET().build(),HttpResponse.BodyHandlers.ofString());assertEquals(200,csrf.statusCode());
+  Map<?,?> body=mapper.readValue(csrf.body(),Map.class);String token=(String)body.get("token");String header=(String)body.get("headerName");
+  String payload=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password",PostgresTestSupport.ADMIN_PASSWORD));
+  HttpResponse<String> login=browser.send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Content-Type","application/json").header(header,token).POST(HttpRequest.BodyPublishers.ofString(payload)).build(),HttpResponse.BodyHandlers.ofString());
+  assertEquals(200,login.statusCode(),login.body());assertTrue(browserCookies.getCookieStore().getCookies().stream().anyMatch(cookie->"JSESSIONID".equals(cookie.getName())));
+  HttpResponse<String> me=browser.send(HttpRequest.newBuilder(uri("/api/auth/me")).GET().build(),HttpResponse.BodyHandlers.ofString());assertEquals(200,me.statusCode());assertEquals(PostgresTestSupport.ADMIN_USERNAME,mapper.readTree(me.body()).get("username").asText());
+ }
+
+ @Test void invalidCredentialsReturnJsonAndMissingCsrfIsRejected() throws Exception {
+  CookieManager badCookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);HttpClient badClient=HttpClient.newBuilder().cookieHandler(badCookies).build();
+  HttpResponse<String> csrf=badClient.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).GET().build(),HttpResponse.BodyHandlers.ofString());assertEquals(200,csrf.statusCode());Map<?,?> csrfBody=mapper.readValue(csrf.body(),Map.class);String header=(String)csrfBody.get("headerName");String rawToken=badCookies.getCookieStore().getCookies().stream().filter(cookie->"XSRF-TOKEN".equals(cookie.getName())).map(HttpCookie::getValue).findFirst().orElseThrow();
+  String invalid=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password","incorrect-password"));
+  HttpResponse<String> rejected=badClient.send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Content-Type","application/json").header(header,rawToken).POST(HttpRequest.BodyPublishers.ofString(invalid)).build(),HttpResponse.BodyHandlers.ofString());
+  assertEquals(401,rejected.statusCode());assertEquals("Invalid username or password",mapper.readTree(rejected.body()).get("error").asText());
+  CookieManager noCsrfCookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);HttpClient noCsrf=HttpClient.newBuilder().cookieHandler(noCsrfCookies).build();noCsrf.send(HttpRequest.newBuilder(uri("/api/auth/csrf")).GET().build(),HttpResponse.BodyHandlers.discarding());
+  String valid=mapper.writeValueAsString(Map.of("username",PostgresTestSupport.ADMIN_USERNAME,"password",PostgresTestSupport.ADMIN_PASSWORD));
+  HttpResponse<String> csrfRejected=noCsrf.send(HttpRequest.newBuilder(uri("/api/auth/login")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(valid)).build(),HttpResponse.BodyHandlers.ofString());assertEquals(403,csrfRejected.statusCode());
+ }
 
  @Test void loginProtectsApisAndAuthenticatedSubscribersReceiveManualCheckEventsAcrossReconnects() throws Exception {
   HttpClient anonymous=HttpClient.newHttpClient();
